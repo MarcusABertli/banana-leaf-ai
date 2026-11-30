@@ -1,0 +1,2 @@
+# Placeholder to keep assets/models/ directory tracked in Git.
+# Place model.onnx here locally or run: python3.14 scripts/download_model.py --url <MODEL_URL>

@@ -1,0 +1,66 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ / VS Code
+*.iml
+*.ipr
+*.iws
+.idea/
+#.vscode/
+
+# Python environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication & Obfuscation related
+app.*.symbols
+app.*.map.json
+
+# Android build artifacts & local SDK config
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/.gradle/
+/android/local.properties
+
+# Large Gradle archive (downloaded automatically by Gradle Wrapper)
+gradle-*.zip
+
+# Large ML model weights (hosted separately with training notebook; fetched via scripts/download_model.py or CI)
+assets/models/*.onnx
+assets/models/*.pt
+*.onnx
+*.pt
+!assets/models/.gitkeep
+
+# OS-specific
+Thumbs.db
+
+# Build outputs
+*.apk
+*.aab

@@ -1,0 +1,10 @@
+# Python 3.14 ML & ONNX Model Export / Validation Dependencies
+torch>=2.2.0
+torchvision>=0.17.0
+ultralytics>=8.3.0
+onnx>=1.15.0
+onnxruntime>=1.17.0
+opencv-python-headless
+pillow
+numpy
+pyyaml

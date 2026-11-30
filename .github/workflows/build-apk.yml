@@ -1,0 +1,215 @@
+name: 🚀 Build & Release APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  repository_dispatch:
+    types: [model-updated]
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: "Optional override URL for model.onnx (uses MODEL_DOWNLOAD_URL variable/secret if empty)"
+        required: false
+        type: string
+      allow_without_model:
+        description: "Build APK without model.onnx for UI-only smoke testing"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  JAVA_VERSION: "17"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  # ─────────────────────────────────────────────────────────
+  # 1. Static Analysis, Unit/Widget Tests & Script Checks
+  # ─────────────────────────────────────────────────────────
+  test:
+    name: 🧪 Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Verify Python utility scripts syntax
+        run: python3.14 -m py_compile scripts/download_model.py scripts/export_model.py scripts/inspect_model.py scripts/validate_model.py
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test --reporter expanded
+
+  # ─────────────────────────────────────────────────────────
+  # 2. Fetch Model Artifact & Build Release APK
+  # ─────────────────────────────────────────────────────────
+  build:
+    name: 🏗️ Build Release APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Fetch ONNX model artifact
+        env:
+          INPUT_MODEL_URL: ${{ github.event.inputs.model_url }}
+          DISPATCH_MODEL_URL: ${{ github.event.client_payload.model_url }}
+          VAR_MODEL_URL: ${{ vars.MODEL_DOWNLOAD_URL }}
+          SECRET_MODEL_URL: ${{ secrets.MODEL_DOWNLOAD_URL }}
+          HF_MODEL_REPO: ${{ vars.HF_MODEL_REPO }}
+          HF_MODEL_FILE: ${{ vars.HF_MODEL_FILE }}
+          MODEL_SHA256: ${{ vars.MODEL_SHA256 }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          ALLOW_WITHOUT_MODEL: ${{ github.event.inputs.allow_without_model }}
+        run: |
+          MODEL_PATH="assets/models/model.onnx"
+          if [ -f "$MODEL_PATH" ]; then
+            echo "✅ Found bundled model at $MODEL_PATH"
+            ls -lh "$MODEL_PATH"
+            exit 0
+          fi
+
+          MODEL_URL="${INPUT_MODEL_URL:-${DISPATCH_MODEL_URL:-${VAR_MODEL_URL:-$SECRET_MODEL_URL}}}"
+
+          if [ -n "$MODEL_URL" ]; then
+            echo "📥 Downloading model.onnx from configured URL..."
+            python3.14 scripts/download_model.py --url "$MODEL_URL" --output "$MODEL_PATH"
+          elif [ -n "$HF_MODEL_REPO" ]; then
+            echo "📥 Downloading model.onnx from Hugging Face repo: $HF_MODEL_REPO..."
+            python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "${HF_MODEL_FILE:-model.onnx}" --output "$MODEL_PATH"
+          elif [ "$ALLOW_WITHOUT_MODEL" = "true" ]; then
+            echo "⚠️ Building APK without model.onnx (allow_without_model=true)."
+          else
+            {
+              echo "### ❌ Missing ONNX Model Configuration"
+              echo ""
+              echo "Because \`model.onnx\` (~240 MB) is hosted separately from this source repo, CI/CD needs to know where to fetch it."
+              echo ""
+              echo "**Fix (1-time setup in GitHub Repo Settings → Secrets and variables → Actions → Variables):**"
+              echo "- Set \`MODEL_DOWNLOAD_URL\` to your direct model link (e.g. \`https://huggingface.co/<user>/<repo>/resolve/main/model.onnx\`), **or**"
+              echo "- Set \`HF_MODEL_REPO\` to your Hugging Face model repo (e.g. \`MarcusABertli/banana-leaf-yolo26x-seg\`)."
+              echo ""
+              echo "If your model repository is private, also add \`HF_TOKEN\` under **Secrets**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::MODEL_DOWNLOAD_URL or HF_MODEL_REPO is not configured. See job summary for 1-step setup."
+            exit 1
+          fi
+
+      - name: Setup Java ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Package APK & SHA-256 checksum
+        id: pkg
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | head -1 | awk '{print $2}' | cut -d'+' -f1)
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          TAG="v${VERSION}-b${{ github.run_number }}-${SHORT_SHA}"
+          APK_NAME="BananaLeafAI-${TAG}.apk"
+
+          mkdir -p artifacts
+          cp build/app/outputs/flutter-apk/app-release.apk "artifacts/${APK_NAME}"
+          (cd artifacts && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          ls -lh artifacts/
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: banana-leaf-ai-apk
+          path: artifacts/*
+          retention-days: 90
+
+    outputs:
+      tag: ${{ steps.pkg.outputs.tag }}
+      version: ${{ steps.pkg.outputs.version }}
+      apk_name: ${{ steps.pkg.outputs.apk_name }}
+
+  # ─────────────────────────────────────────────────────────
+  # 3. Auto-Publish GitHub Release on Main Push / Model Update
+  # ─────────────────────────────────────────────────────────
+  release:
+    name: 📦 Publish GitHub Release
+    needs: build
+    if: >
+      github.event_name == 'repository_dispatch' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: banana-leaf-ai-apk
+          path: artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: "🍌 Banana Leaf AI v${{ needs.build.outputs.version }} (${{ needs.build.outputs.tag }})"
+          body: |
+            ## 🚀 Automated CI/CD Release — `${{ needs.build.outputs.tag }}`
+
+            - **Trigger:** `${{ github.event_name }}`
+            - **Commit:** [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            - **Branch:** `${{ github.ref_name }}`
+            - **APK:** `${{ needs.build.outputs.apk_name }}`
+
+            ### 📱 Android Installation
+            1. Download `${{ needs.build.outputs.apk_name }}` from **Assets** below (and optionally verify with `.sha256`).
+            2. Enable **Install unknown apps** on your Android device if prompted.
+            3. Install and launch **Banana Leaf AI** (100% offline edge inference).
+
+            ### 🧠 Included AI Capabilities
+            - Custom-trained **YOLO26x** instance segmentation model (ONNX opset 17)
+            - 4-class classification & lesion segmentation: **Cordana**, **Healthy**, **Pestalotiopsis**, **Sigatoka**
+            - Chromaticity-based out-of-class input validator + real-time camera & gallery diagnosis
+          files: artifacts/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
