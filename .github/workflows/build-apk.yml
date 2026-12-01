@@ -114,43 +114,28 @@ jobs:
                 ;;
             esac
           elif [ -n "$HF_MODEL_REPO" ]; then
-            if [ -n "$HF_MODEL_FILE" ]; then
-              case "$HF_MODEL_FILE" in
-                *.pt|*.pth)
-                  echo "📥 Downloading $HF_MODEL_FILE from Hugging Face ($HF_MODEL_REPO)..."
-                  python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_MODEL_FILE" --output "$MODEL_PT"
-                  echo "needs_export=true" >> "$GITHUB_OUTPUT"
-                  ;;
-                *)
-                  echo "📥 Downloading $HF_MODEL_FILE from Hugging Face ($HF_MODEL_REPO)..."
-                  python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_MODEL_FILE" --output "$MODEL_ONNX"
-                  ;;
-              esac
-            else
-              echo "📥 Checking Hugging Face ($HF_MODEL_REPO) for model.onnx, model.pt, or yolo26x-seg.pt..."
-              if python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "model.onnx" --output "$MODEL_ONNX"; then
-                echo "✅ Downloaded pre-exported model.onnx from Hugging Face."
-              elif python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "model.pt" --output "$MODEL_PT"; then
-                echo "✅ Downloaded model.pt from Hugging Face — will export to ONNX."
+            HF_FILE="${HF_MODEL_FILE:-model.pt}"
+            case "$HF_FILE" in
+              *.onnx)
+                echo "📥 Downloading $HF_FILE from Hugging Face ($HF_MODEL_REPO)..."
+                python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_FILE" --output "$MODEL_ONNX"
+                ;;
+              *)
+                echo "📥 Downloading $HF_FILE from Hugging Face ($HF_MODEL_REPO)..."
+                python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_FILE" --output "$MODEL_PT"
                 echo "needs_export=true" >> "$GITHUB_OUTPUT"
-              elif python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "yolo26x-seg.pt" --output "$MODEL_PT"; then
-                echo "✅ Downloaded yolo26x-seg.pt from Hugging Face — will export to ONNX."
-                echo "needs_export=true" >> "$GITHUB_OUTPUT"
-              else
-                echo "::error::Could not find model.onnx, model.pt, or yolo26x-seg.pt in Hugging Face repo '$HF_MODEL_REPO'."
-                exit 1
-              fi
-            fi
+                ;;
+            esac
           elif [ "$ALLOW_WITHOUT_MODEL" = "true" ]; then
             echo "⚠️ Building APK without model.onnx (allow_without_model=true)."
           else
             {
               echo "### ❌ Missing Model Configuration"
               echo ""
-              echo "Because the model weights are hosted separately (e.g. on Hugging Face Hub), CI/CD needs to know where to fetch \`model.pt\` or \`model.onnx\`."
+              echo "Because \`model.pt\` is hosted on Hugging Face Hub, CI/CD needs to know where to fetch it."
               echo ""
               echo "**Fix (1-time setup in GitHub Repo Settings → Secrets and variables → Actions → Variables):**"
-              echo "- Set \`HF_MODEL_REPO\` to your Hugging Face model repo (e.g. \`MarcusABertli/banana-leaf-yolo26x-seg\`) — CI auto-detects \`model.onnx\`, \`model.pt\`, or \`yolo26x-seg.pt\`, **or**"
+              echo "- Set \`HF_MODEL_REPO\` to your Hugging Face model repo (e.g. \`MarcusABertli/banana-leaf-yolo26x-seg\`) — CI downloads \`model.pt\`, exports ONNX, and builds the APK, **or**"
               echo "- Set \`MODEL_DOWNLOAD_URL\` to your direct file URL (e.g. \`https://huggingface.co/<user>/<repo>/resolve/main/model.pt\`)."
               echo ""
               echo "If your Hugging Face repository is private, also add \`HF_TOKEN\` under **Secrets**."

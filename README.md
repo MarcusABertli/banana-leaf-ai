@@ -129,13 +129,11 @@ To follow production MLOps best practices (and keep source clones fast without h
 git clone https://github.com/MarcusABertli/banana-leaf-ai.git
 cd banana-leaf-ai
 
-# 2. Fetch model.onnx (or fetch model.pt from Hugging Face and export it)
-#    Fast path (if model.onnx is hosted directly):
-python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>" --hf-file "model.onnx"
-#    Or if hosting PyTorch model.pt on Hugging Face:
-# python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>" --hf-file "model.pt" --output model.pt
-# python3.14 -m pip install -r requirements.txt
-# python3.14 scripts/export_model.py --weights model.pt --output-dir assets/models
+# 2. Fetch model.pt from Hugging Face and export to assets/models/model.onnx
+python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>"
+python3.14 -m pip install -r requirements.txt
+python3.14 scripts/export_model.py
+python3.14 scripts/validate_model.py
 
 # 3. Install Flutter packages
 flutter pub get
@@ -173,8 +171,8 @@ Recreate the exact ML export/inspection environment locally or via Docker (`requ
 python3.14 -m venv .venv
 python3.14 -m pip install -r requirements.txt
 
-# Export PyTorch checkpoint -> assets/models/model.onnx
-python3.14 scripts/export_model.py --weights path/to/yolo26x-seg.pt
+# Export PyTorch checkpoint (model.pt) -> assets/models/model.onnx
+python3.14 scripts/export_model.py
 
 # Inspect PyTorch architecture & validate ONNX tensor/mask parity
 python3.14 scripts/inspect_model.py
@@ -197,24 +195,24 @@ Every push to `main`/`master` — and any `repository_dispatch` (`model-updated`
 ```mermaid
 flowchart LR
     A["Push to main / Model Dispatch"] --> B["Python 3.14 Check &amp; Flutter Tests (8 suites)"]
-    B --> C["Fetch from Hugging Face (.onnx or .pt)"]
-    C --> D["If .pt: Export ONNX &amp; Validate Parity"]
+    B --> C["Fetch model.pt from Hugging Face"]
+    C --> D["Export model.onnx &amp; Validate Parity"]
     D --> E["flutter build apk --release"]
     E --> F["Package APK + SHA-256 &amp; Publish Release"]
 ```
 
-### One-Time CI/CD Setup for Hugging Face Model Hosting
+### One-Time CI/CD Setup for Hugging Face (`model.pt`)
 
-Because the model weights (`model.pt` / `model.onnx`) and training notebook are hosted separately on **Hugging Face Hub**:
+Because `model.pt` and the training notebook are hosted separately on **Hugging Face Hub**:
 
-1. Upload **`model.pt`** *(and/or pre-exported **`model.onnx`** for faster ~5s builds)* plus your training notebook to your Hugging Face model repository (e.g., `MarcusABertli/banana-leaf-yolo26x-seg`).
+1. Upload **`model.pt`** and your training notebook to your Hugging Face model repository (e.g., `MarcusABertli/banana-leaf-yolo26x-seg`).
 2. In **this repository's GitHub Settings → Secrets and variables → Actions**:
    - Under **Variables**, add either:
-     - `HF_MODEL_REPO` = `<user>/<repo>` *(CI automatically detects `model.onnx`, `model.pt`, or `yolo26x-seg.pt` — and auto-exports + validates `.pt` → `.onnx` when needed!)*, **or**
+     - `HF_MODEL_REPO` = `<user>/<repo>` *(downloads `model.pt`, exports `assets/models/model.onnx`, validates parity, and builds the APK)*, **or**
      - `MODEL_DOWNLOAD_URL` = direct HTTPS URL (e.g., `https://huggingface.co/<user>/<repo>/resolve/main/model.pt`).
-   - *(Optional)* Under **Variables**, set `HF_MODEL_FILE` (e.g., `model.pt`) or `MODEL_SHA256` for checksum verification.
+   - *(Optional)* Under **Variables**, add `MODEL_SHA256` for checksum verification (or `HF_MODEL_FILE` if you ever rename the file).
    - *(Optional)* Under **Secrets**, add `HF_TOKEN` if your Hugging Face repository is private.
-3. *(Optional)* To auto-rebuild the APK whenever you push new weights to Hugging Face, trigger GitHub's `repository_dispatch` API with `"event_type": "model-updated"`.
+3. *(Optional)* To auto-rebuild the APK whenever you push a new `model.pt` to Hugging Face, trigger GitHub's `repository_dispatch` API with `"event_type": "model-updated"`.
 
 📥 **Download Latest Built APK:** [GitHub Releases](https://github.com/MarcusABertli/banana-leaf-ai/releases/latest)
 

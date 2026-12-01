@@ -10,7 +10,7 @@ import os
 import torch
 import numpy as np
 
-def inspect_yolo_model(model_path="yolo26x-seg.pt"):
+def inspect_yolo_model(model_path="model.pt"):
     print("=" * 60)
     print("YOLO26x SEGMENTATION MODEL INSPECTION")
     print("=" * 60)
@@ -114,6 +114,6 @@ def inspect_yolo_model(model_path="yolo26x-seg.pt"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Inspect YOLO26x PyTorch segmentation model.")
-    parser.add_argument("--model", default="yolo26x-seg.pt", help="Path to PyTorch .pt weights")
+    parser.add_argument("--model", default="model.pt", help="Path to PyTorch .pt weights")
     args = parser.parse_args()
     inspect_yolo_model(model_path=args.model)

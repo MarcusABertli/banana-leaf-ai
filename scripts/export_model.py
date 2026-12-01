@@ -11,7 +11,7 @@ import sys
 from ultralytics import YOLO
 
 
-def export_model(weights_path="yolo26x-seg.pt", output_dir="assets/models"):
+def export_model(weights_path="model.pt", output_dir="assets/models"):
     print("=" * 60)
     print("EXPORTING YOLO26x SEGMENTATION MODEL TO ONNX")
     print("=" * 60)
@@ -47,7 +47,7 @@ def export_model(weights_path="yolo26x-seg.pt", output_dir="assets/models"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Export YOLO26x segmentation weights to ONNX.")
-    parser.add_argument("--weights", default="yolo26x-seg.pt", help="Path to trained .pt weights")
+    parser.add_argument("--weights", default="model.pt", help="Path to trained .pt weights")
     parser.add_argument("--output-dir", default="assets/models", help="Output directory for model.onnx")
     args = parser.parse_args()
     export_model(weights_path=args.weights, output_dir=args.output_dir)

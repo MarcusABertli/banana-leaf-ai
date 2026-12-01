@@ -15,7 +15,7 @@ from ultralytics import YOLO
 def sigmoid(x):
     return 1.0 / (1.0 + np.exp(-x))
 
-def validate_model(pt_path="yolo26x-seg.pt", onnx_path="assets/models/model.onnx"):
+def validate_model(pt_path="model.pt", onnx_path="assets/models/model.onnx"):
     print("=" * 60)
     print("MODEL VALIDATION")
     print("=" * 60)
@@ -134,7 +134,7 @@ def validate_model(pt_path="yolo26x-seg.pt", onnx_path="assets/models/model.onnx
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Validate YOLO26x PyTorch and ONNX segmentation models.")
-    parser.add_argument("--pt", default="yolo26x-seg.pt", help="Path to PyTorch .pt weights")
+    parser.add_argument("--pt", default="model.pt", help="Path to PyTorch .pt weights")
     parser.add_argument("--onnx", default="assets/models/model.onnx", help="Path to exported ONNX model")
     args = parser.parse_args()
     validate_model(pt_path=args.pt, onnx_path=args.onnx)

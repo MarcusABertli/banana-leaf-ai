@@ -1,9 +1,9 @@
 #!/usr/bin/env python3.14
 """
 download_model.py
-Fetches the exported YOLO26x segmentation ONNX model (model.onnx) from an external
-model host (e.g., Hugging Face Hub, GitHub Release, or direct HTTPS URL) into
-assets/models/model.onnx so the Flutter app and CI/CD pipeline stay lightweight.
+Fetches the trained YOLO26x segmentation weights (model.pt) or exported ONNX
+model from an external model host (e.g., Hugging Face Hub or direct HTTPS URL)
+so the Flutter source repository stays lightweight.
 
 Uses only Python 3.14 standard library modules (zero external dependencies).
 """
@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_OUTPUT_PATH = Path("assets/models/model.onnx")
+DEFAULT_OUTPUT_PATH = Path("model.pt")
 MIN_VALID_MODEL_BYTES = 1 * 1024 * 1024  # 1 MB sanity floor to catch HTML error pages
 
 
@@ -68,7 +68,7 @@ def download_model(
         headers["Authorization"] = f"Bearer {auth_token}"
 
     request = urllib.request.Request(url, headers=headers)
-    print(f"Downloading ONNX model from: {url}")
+    print(f"Downloading model from: {url}")
     print(f"Target path: {output_path}")
 
     try:
@@ -76,8 +76,8 @@ def download_model(
             content_type = response.headers.get("Content-Type", "")
             if "text/html" in content_type.lower():
                 raise ValueError(
-                    f"URL returned HTML ({content_type}) instead of an ONNX binary. "
-                    "Ensure you are using a direct download URL (e.g. Hugging Face /resolve/main/...)."
+                    f"URL returned HTML ({content_type}) instead of a model binary. "
+                    "Ensure you are using a direct download URL (e.g. Hugging Face /resolve/main/model.pt)."
                 )
 
             total_header = response.headers.get("Content-Length")
@@ -114,7 +114,7 @@ def download_model(
         temp_path.unlink()
         raise ValueError(
             f"Downloaded file is unexpectedly small ({final_size} bytes). "
-            "Expected >= 1 MB ONNX model binary."
+            "Expected >= 1 MB model binary."
         )
 
     if expected_sha256:
@@ -125,18 +125,18 @@ def download_model(
         print(f"SHA-256 verified: {actual}")
 
     shutil.move(str(temp_path), str(output_path))
-    print(f"Successfully saved ONNX model to {output_path} ({final_size / (1024 * 1024):.2f} MB)")
+    print(f"Successfully saved model to {output_path} ({final_size / (1024 * 1024):.2f} MB)")
     return output_path
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Download model.onnx into assets/models/model.onnx for Banana Leaf AI."
+        description="Download model.pt (or custom model file) for Banana Leaf AI."
     )
     parser.add_argument(
         "--url",
         default=os.environ.get("MODEL_DOWNLOAD_URL", ""),
-        help="Direct download URL for model.onnx (defaults to MODEL_DOWNLOAD_URL env var).",
+        help="Direct download URL for the model file (defaults to MODEL_DOWNLOAD_URL env var).",
     )
     parser.add_argument(
         "--hf-repo",
@@ -145,8 +145,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--hf-file",
-        default=os.environ.get("HF_MODEL_FILE", "model.onnx"),
-        help="File path inside Hugging Face repo (default: model.onnx).",
+        default=os.environ.get("HF_MODEL_FILE", "model.pt"),
+        help="File path inside Hugging Face repo (default: model.pt).",
     )
     parser.add_argument(
         "--hf-revision",
