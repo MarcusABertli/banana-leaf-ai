@@ -25,11 +25,6 @@
 
 ---
 
-## 🎯 Recruiter & Hiring Manager Snapshot
-
-> **Career Target:** I am targeting **Applied AI Engineer / Generative AI Engineer** positions with a compensation goal of **₹12 LPA or higher**.  
-> This repository demonstrates end-to-end Applied AI ownership — taking a deep vision model from **PyTorch export & validation → ONNX Runtime FFI edge deployment → pre-inference guardrails → mobile UI → automated CI/CD APK delivery**.
-
 ### Engineering Competencies Demonstrated
 
 | Applied AI / Systems Dimension | Implementation in This Project |
