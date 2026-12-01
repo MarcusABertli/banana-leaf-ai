@@ -1,8 +1,7 @@
 #!/usr/bin/env python3.14
 """
 download_model.py
-Fetches the trained YOLO26x segmentation weights (model.pt) or exported ONNX
-model from an external model host (e.g., Hugging Face Hub or direct HTTPS URL)
+Fetches the trained YOLO26x segmentation weights (model.pt) from an external model host (e.g., Hugging Face Hub or direct HTTPS URL)
 so the Flutter source repository stays lightweight.
 
 Uses only Python 3.14 standard library modules (zero external dependencies).
