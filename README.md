@@ -272,8 +272,7 @@ banana-leaf-ai/
 
 ## 📬 About the Author
 
-**Marcus A Bertli** — Applied AI Engineer &amp; Developer (India)  
-🎯 *Targeting **Applied AI Engineer / Generative AI Engineer** roles (₹12 LPA+)*  
+**Marcus A Bertli** — Applied AI Engineer &amp; Developer (India)    
 
 - 🔗 GitHub Profile: [@MarcusABertli](https://github.com/MarcusABertli)
 - 🤖 Related AI/ML Work: [`malayalam-review-labeler`](https://github.com/MarcusABertli/malayalam-review-labeler) · [`Phishing-URL-Detector`](https://github.com/MarcusABertli/Phishing-URL-Detector)
