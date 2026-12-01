@@ -61,7 +61,7 @@ def download_model(
         )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = output_path.with_suffix(".onnx.part")
+    temp_path = Path(f"{output_path}.part")
 
     headers = {"User-Agent": "BananaLeafAI-ModelFetcher/1.0"}
     if auth_token:

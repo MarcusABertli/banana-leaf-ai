@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       model_url:
-        description: "Optional override URL for model.onnx (uses MODEL_DOWNLOAD_URL variable/secret if empty)"
+        description: "Optional override URL for model.onnx or model.pt (uses MODEL_DOWNLOAD_URL var/secret if empty)"
         required: false
         type: string
       allow_without_model:
@@ -61,7 +61,7 @@ jobs:
         run: flutter test --reporter expanded
 
   # ─────────────────────────────────────────────────────────
-  # 2. Fetch Model Artifact & Build Release APK
+  # 2. Fetch Model (.onnx or .pt -> export) & Build Release APK
   # ─────────────────────────────────────────────────────────
   build:
     name: 🏗️ Build Release APK
@@ -76,7 +76,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Fetch ONNX model artifact
+      - name: Fetch model artifact (.onnx or .pt)
+        id: fetch_model
         env:
           INPUT_MODEL_URL: ${{ github.event.inputs.model_url }}
           DISPATCH_MODEL_URL: ${{ github.event.client_payload.model_url }}
@@ -88,38 +89,91 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           ALLOW_WITHOUT_MODEL: ${{ github.event.inputs.allow_without_model }}
         run: |
-          MODEL_PATH="assets/models/model.onnx"
-          if [ -f "$MODEL_PATH" ]; then
-            echo "✅ Found bundled model at $MODEL_PATH"
-            ls -lh "$MODEL_PATH"
+          MODEL_ONNX="assets/models/model.onnx"
+          MODEL_PT="model.pt"
+          echo "needs_export=false" >> "$GITHUB_OUTPUT"
+
+          if [ -f "$MODEL_ONNX" ]; then
+            echo "✅ Found local ONNX model at $MODEL_ONNX"
+            ls -lh "$MODEL_ONNX"
             exit 0
           fi
 
           MODEL_URL="${INPUT_MODEL_URL:-${DISPATCH_MODEL_URL:-${VAR_MODEL_URL:-$SECRET_MODEL_URL}}}"
 
           if [ -n "$MODEL_URL" ]; then
-            echo "📥 Downloading model.onnx from configured URL..."
-            python3.14 scripts/download_model.py --url "$MODEL_URL" --output "$MODEL_PATH"
+            case "$MODEL_URL" in
+              *.pt|*.pt\?*|*.pth|*.pth\?*)
+                echo "📥 Downloading PyTorch weights (.pt) from URL..."
+                python3.14 scripts/download_model.py --url "$MODEL_URL" --output "$MODEL_PT"
+                echo "needs_export=true" >> "$GITHUB_OUTPUT"
+                ;;
+              *)
+                echo "📥 Downloading ONNX model from URL..."
+                python3.14 scripts/download_model.py --url "$MODEL_URL" --output "$MODEL_ONNX"
+                ;;
+            esac
           elif [ -n "$HF_MODEL_REPO" ]; then
-            echo "📥 Downloading model.onnx from Hugging Face repo: $HF_MODEL_REPO..."
-            python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "${HF_MODEL_FILE:-model.onnx}" --output "$MODEL_PATH"
+            if [ -n "$HF_MODEL_FILE" ]; then
+              case "$HF_MODEL_FILE" in
+                *.pt|*.pth)
+                  echo "📥 Downloading $HF_MODEL_FILE from Hugging Face ($HF_MODEL_REPO)..."
+                  python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_MODEL_FILE" --output "$MODEL_PT"
+                  echo "needs_export=true" >> "$GITHUB_OUTPUT"
+                  ;;
+                *)
+                  echo "📥 Downloading $HF_MODEL_FILE from Hugging Face ($HF_MODEL_REPO)..."
+                  python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "$HF_MODEL_FILE" --output "$MODEL_ONNX"
+                  ;;
+              esac
+            else
+              echo "📥 Checking Hugging Face ($HF_MODEL_REPO) for model.onnx, model.pt, or yolo26x-seg.pt..."
+              if python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "model.onnx" --output "$MODEL_ONNX"; then
+                echo "✅ Downloaded pre-exported model.onnx from Hugging Face."
+              elif python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "model.pt" --output "$MODEL_PT"; then
+                echo "✅ Downloaded model.pt from Hugging Face — will export to ONNX."
+                echo "needs_export=true" >> "$GITHUB_OUTPUT"
+              elif python3.14 scripts/download_model.py --hf-repo "$HF_MODEL_REPO" --hf-file "yolo26x-seg.pt" --output "$MODEL_PT"; then
+                echo "✅ Downloaded yolo26x-seg.pt from Hugging Face — will export to ONNX."
+                echo "needs_export=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "::error::Could not find model.onnx, model.pt, or yolo26x-seg.pt in Hugging Face repo '$HF_MODEL_REPO'."
+                exit 1
+              fi
+            fi
           elif [ "$ALLOW_WITHOUT_MODEL" = "true" ]; then
             echo "⚠️ Building APK without model.onnx (allow_without_model=true)."
           else
             {
-              echo "### ❌ Missing ONNX Model Configuration"
+              echo "### ❌ Missing Model Configuration"
               echo ""
-              echo "Because \`model.onnx\` (~240 MB) is hosted separately from this source repo, CI/CD needs to know where to fetch it."
+              echo "Because the model weights are hosted separately (e.g. on Hugging Face Hub), CI/CD needs to know where to fetch \`model.pt\` or \`model.onnx\`."
               echo ""
               echo "**Fix (1-time setup in GitHub Repo Settings → Secrets and variables → Actions → Variables):**"
-              echo "- Set \`MODEL_DOWNLOAD_URL\` to your direct model link (e.g. \`https://huggingface.co/<user>/<repo>/resolve/main/model.onnx\`), **or**"
-              echo "- Set \`HF_MODEL_REPO\` to your Hugging Face model repo (e.g. \`MarcusABertli/banana-leaf-yolo26x-seg\`)."
+              echo "- Set \`HF_MODEL_REPO\` to your Hugging Face model repo (e.g. \`MarcusABertli/banana-leaf-yolo26x-seg\`) — CI auto-detects \`model.onnx\`, \`model.pt\`, or \`yolo26x-seg.pt\`, **or**"
+              echo "- Set \`MODEL_DOWNLOAD_URL\` to your direct file URL (e.g. \`https://huggingface.co/<user>/<repo>/resolve/main/model.pt\`)."
               echo ""
-              echo "If your model repository is private, also add \`HF_TOKEN\` under **Secrets**."
+              echo "If your Hugging Face repository is private, also add \`HF_TOKEN\` under **Secrets**."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::MODEL_DOWNLOAD_URL or HF_MODEL_REPO is not configured. See job summary for 1-step setup."
             exit 1
           fi
+
+      - name: Setup uv (when .pt -> .onnx export is needed)
+        if: steps.fetch_model.outputs.needs_export == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Export & validate model.pt -> assets/models/model.onnx
+        if: steps.fetch_model.outputs.needs_export == 'true'
+        run: |
+          echo "🔧 Installing ML export dependencies (CPU PyTorch + Ultralytics + ONNX)..."
+          uv pip install --system --python python3.14 --index-url https://download.pytorch.org/whl/cpu torch torchvision || true
+          uv pip install --system --python python3.14 -r requirements.txt
+          echo "🚀 Exporting model.pt -> assets/models/model.onnx..."
+          python3.14 scripts/export_model.py --weights model.pt --output-dir assets/models
+          echo "🧪 Validating exported ONNX parity & 4 classes..."
+          python3.14 scripts/validate_model.py --pt model.pt --onnx assets/models/model.onnx
+          rm -f model.pt model.onnx
 
       - name: Setup Java ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4

@@ -4,6 +4,7 @@ inspect_model.py
 Deep inspection of the YOLO26x segmentation model (yolo26x-seg.pt).
 Determines architecture, tensor shapes, classes, segmentation head details, and mobile runtime compatibility.
 """
+import argparse
 import sys
 import os
 import torch
@@ -112,4 +113,7 @@ def inspect_yolo_model(model_path="yolo26x-seg.pt"):
     print("=" * 60)
 
 if __name__ == "__main__":
-    inspect_yolo_model()
+    parser = argparse.ArgumentParser(description="Inspect YOLO26x PyTorch segmentation model.")
+    parser.add_argument("--model", default="yolo26x-seg.pt", help="Path to PyTorch .pt weights")
+    args = parser.parse_args()
+    inspect_yolo_model(model_path=args.model)

@@ -129,11 +129,13 @@ To follow production MLOps best practices (and keep source clones fast without h
 git clone https://github.com/MarcusABertli/banana-leaf-ai.git
 cd banana-leaf-ai
 
-# 2. Fetch the exported model.onnx into assets/models/model.onnx
-#    (Uses Python 3.14 stdlib only — no extra pip packages required)
-python3.14 scripts/download_model.py --url "<YOUR_MODEL_ONNX_DIRECT_URL>"
-# Or from a Hugging Face model repository:
-# python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>" --hf-file "model.onnx"
+# 2. Fetch model.onnx (or fetch model.pt from Hugging Face and export it)
+#    Fast path (if model.onnx is hosted directly):
+python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>" --hf-file "model.onnx"
+#    Or if hosting PyTorch model.pt on Hugging Face:
+# python3.14 scripts/download_model.py --hf-repo "<USER>/<MODEL_REPO>" --hf-file "model.pt" --output model.pt
+# python3.14 -m pip install -r requirements.txt
+# python3.14 scripts/export_model.py --weights model.pt --output-dir assets/models
 
 # 3. Install Flutter packages
 flutter pub get
@@ -194,26 +196,25 @@ Every push to `main`/`master` — and any `repository_dispatch` (`model-updated`
 
 ```mermaid
 flowchart LR
-    A["Push to main / Model Dispatch"] --> B["Python 3.14 Script Syntax Check"]
-    B --> C["flutter analyze &amp; flutter test (8 suites)"]
-    C --> D["Fetch model.onnx via download_model.py"]
+    A["Push to main / Model Dispatch"] --> B["Python 3.14 Check &amp; Flutter Tests (8 suites)"]
+    B --> C["Fetch from Hugging Face (.onnx or .pt)"]
+    C --> D["If .pt: Export ONNX &amp; Validate Parity"]
     D --> E["flutter build apk --release"]
-    E --> F["Package APK + SHA-256"]
-    F --> G["Publish GitHub Release"]
+    E --> F["Package APK + SHA-256 &amp; Publish Release"]
 ```
 
-### One-Time CI/CD Setup for Separate Model Hosting
+### One-Time CI/CD Setup for Hugging Face Model Hosting
 
-Because `model.onnx` (~240 MB) is hosted separately alongside its training notebook:
+Because the model weights (`model.pt` / `model.onnx`) and training notebook are hosted separately on **Hugging Face Hub**:
 
-1. Upload `model.onnx` to your model repository (e.g., **Hugging Face Hub** or a **GitHub Release**).
+1. Upload **`model.pt`** *(and/or pre-exported **`model.onnx`** for faster ~5s builds)* plus your training notebook to your Hugging Face model repository (e.g., `MarcusABertli/banana-leaf-yolo26x-seg`).
 2. In **this repository's GitHub Settings → Secrets and variables → Actions**:
    - Under **Variables**, add either:
-     - `MODEL_DOWNLOAD_URL` = direct HTTPS URL (e.g., `https://huggingface.co/<user>/<repo>/resolve/main/model.onnx`), **or**
-     - `HF_MODEL_REPO` = `<user>/<repo>` (and optionally `HF_MODEL_FILE`, default `model.onnx`).
-   - *(Optional)* Under **Variables**, add `MODEL_SHA256` for checksum verification.
-   - *(Optional)* Under **Secrets**, add `HF_TOKEN` if your model repo is private.
-3. *(Optional)* To auto-rebuild the APK whenever you push a new model to your separate model repository, trigger GitHub's `repository_dispatch` API with `"event_type": "model-updated"`.
+     - `HF_MODEL_REPO` = `<user>/<repo>` *(CI automatically detects `model.onnx`, `model.pt`, or `yolo26x-seg.pt` — and auto-exports + validates `.pt` → `.onnx` when needed!)*, **or**
+     - `MODEL_DOWNLOAD_URL` = direct HTTPS URL (e.g., `https://huggingface.co/<user>/<repo>/resolve/main/model.pt`).
+   - *(Optional)* Under **Variables**, set `HF_MODEL_FILE` (e.g., `model.pt`) or `MODEL_SHA256` for checksum verification.
+   - *(Optional)* Under **Secrets**, add `HF_TOKEN` if your Hugging Face repository is private.
+3. *(Optional)* To auto-rebuild the APK whenever you push new weights to Hugging Face, trigger GitHub's `repository_dispatch` API with `"event_type": "model-updated"`.
 
 📥 **Download Latest Built APK:** [GitHub Releases](https://github.com/MarcusABertli/banana-leaf-ai/releases/latest)
 

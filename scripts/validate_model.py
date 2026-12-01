@@ -4,6 +4,7 @@ validate_model.py
 Validates the exported ONNX model against the original PyTorch model.
 Verifies classes, input/output tensors, inference with ONNX Runtime, and segmentation post-processing.
 """
+import argparse
 import sys
 import os
 import numpy as np
@@ -132,4 +133,8 @@ def validate_model(pt_path="yolo26x-seg.pt", onnx_path="assets/models/model.onnx
         sys.exit(1)
 
 if __name__ == "__main__":
-    validate_model()
+    parser = argparse.ArgumentParser(description="Validate YOLO26x PyTorch and ONNX segmentation models.")
+    parser.add_argument("--pt", default="yolo26x-seg.pt", help="Path to PyTorch .pt weights")
+    parser.add_argument("--onnx", default="assets/models/model.onnx", help="Path to exported ONNX model")
+    args = parser.parse_args()
+    validate_model(pt_path=args.pt, onnx_path=args.onnx)
